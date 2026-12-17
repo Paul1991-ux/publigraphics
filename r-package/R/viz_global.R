@@ -22,7 +22,8 @@
 #' @param theme_color Character. Hex colour used for the polygon fill and
 #'   border (default `"#1B4F72"`).
 #'
-#' @return A `ggplot` object with `coord_polar()`.
+#' @return A `ggplot` object (radar with straight edges, drawn in Cartesian
+#'   coordinates with `coord_equal()`).
 #'
 #' @examples
 #' \dontrun{
@@ -86,70 +87,14 @@ pg_radar_productions <- function(data, theme_color = "#1B4F72") {
         label_bilingual = paste0(.data$label_fr, "\n", .data$label_en)
       )
 
-    # ── Create closed polygon dataframe for coord_polar ──────────────────────
-    # coord_polar needs the first row duplicated at the end to close the shape
-    radar_closed <- bind_rows(radar_df, radar_df |> slice_head(n = 1L))
-    radar_closed <- radar_closed |>
-      mutate(axis_id = row_number())
-
-    # ── Build radar plot ─────────────────────────────────────────────────────
-    n_axes <- nrow(radar_df)
-
-    p <- ggplot2::ggplot(
-      radar_closed,
-      ggplot2::aes(x = .data$axis_id, y = .data$score)
-    ) +
-      # Filled polygon
-      ggplot2::geom_polygon(
-        fill  = theme_color,
-        alpha = 0.3
-      ) +
-      # Border path
-      ggplot2::geom_path(
-        color     = theme_color,
-        linewidth = 1.2
-      ) +
-      # Vertex points
-      ggplot2::geom_point(
-        color = theme_color,
-        size  = 3
-      ) +
-      # Annotate raw counts next to each point (exclude the duplicated last row)
-      ggplot2::geom_text(
-        data = radar_closed |>
-          filter(.data$axis_id <= n_axes),
-        ggplot2::aes(
-          x     = .data$axis_id,
-          y     = .data$score + 8,
-          label = .data$n
-        ),
-        color    = theme_color,
-        size     = 3.5,
-        fontface = "bold"
-      ) +
-      # Polar coordinates
-      ggplot2::coord_polar(start = -pi / 12) +
-      # Bilingual axis labels
-      ggplot2::scale_x_continuous(
-        breaks = seq_len(n_axes),
-        labels = radar_df$label_bilingual,
-        limits = c(0.5, n_axes + 0.5)
-      ) +
-      ggplot2::scale_y_continuous(
-        limits = c(0, 120),
-        breaks = c(0, 25, 50, 75, 100)
-      ) +
-      pg_theme(base_color = theme_color) +
-      ggplot2::labs(
-        title   = "Radar des productions | Production Radar",
-        caption = "publigraphics"
-      ) +
-      ggplot2::theme(
-        axis.title       = ggplot2::element_blank(),
-        axis.text.y      = ggplot2::element_blank(),
-        panel.grid.minor = ggplot2::element_blank(),
-        plot.title       = ggplot2::element_text(hjust = 0.5)
-      )
+    # ── Draw radar with straight edges (Cartesian coordinates) ───────────────
+    p <- pg_radar_plot(
+      labels       = radar_df$label_bilingual,
+      values       = radar_df$score,
+      value_labels = radar_df$n,
+      theme_color  = theme_color,
+      title        = "Radar des productions | Production Radar"
+    )
 
     pg_msg("success",
            "Radar des productions g\u00e9n\u00e9r\u00e9 avec succ\u00e8s.",
@@ -703,4 +648,100 @@ pg_stats_banner <- function(data) {
       n_countries_interventions = 0L
     )
   })
+}
+
+
+# ── Internal: radar chart in Cartesian coordinates ───────────────────────────
+
+#' Draw a radar (spider) chart with straight edges
+#'
+#' Vertices are computed in Cartesian coordinates (`x = r sin(theta)`,
+#' `y = r cos(theta)`) and drawn with `coord_equal()`. Unlike
+#' `coord_polar()`, which bends straight segments into arcs, this keeps the
+#' polygon edges straight and leaves room for the axis labels.
+#'
+#' @param labels Character vector of axis labels.
+#' @param values Numeric vector of values on a 0 to `max_value` scale.
+#' @param value_labels Labels printed next to each vertex.
+#' @param theme_color Hex colour.
+#' @param title,subtitle,caption Plot annotations.
+#' @param max_value Numeric. Value mapped to the outer ring.
+#'
+#' @return A `ggplot` object.
+#' @noRd
+pg_radar_plot <- function(labels, values, value_labels = round(values),
+                          theme_color = "#1B4F72", title = NULL,
+                          subtitle = NULL, caption = "publigraphics",
+                          max_value = 100) {
+  n     <- length(values)
+  theta <- 2 * pi * (seq_len(n) - 1) / n   # first axis at 12 o'clock
+  r     <- pmin(pmax(values, 0), max_value) / max_value
+
+  pts <- tibble(
+    label       = labels,
+    value_label = as.character(value_labels),
+    ax          = sin(theta),
+    ay          = cos(theta),
+    x           = r * sin(theta),
+    y           = r * cos(theta),
+    # Axis labels just outside the outer ring, anchored away from the centre
+    lx          = 1.15 * sin(theta),
+    ly          = 1.15 * cos(theta),
+    hjust       = dplyr::case_when(sin(theta) > 0.15 ~ 0,
+                                   sin(theta) < -0.15 ~ 1, TRUE ~ 0.5),
+    vjust       = dplyr::case_when(cos(theta) > 0.15 ~ 0,
+                                   cos(theta) < -0.15 ~ 1, TRUE ~ 0.5),
+    # Value labels slightly beyond each vertex
+    vx          = (r + 0.09) * sin(theta),
+    vy          = (r + 0.09) * cos(theta)
+  )
+
+  rings <- purrr::map_dfr(c(0.25, 0.5, 0.75, 1), function(k) {
+    tibble(level = k, x = k * sin(theta), y = k * cos(theta))
+  })
+
+  ggplot2::ggplot() +
+    ggplot2::geom_polygon(
+      data = rings,
+      ggplot2::aes(x = .data$x, y = .data$y, group = .data$level),
+      fill = NA, colour = "#E3E3E3", linewidth = 0.35
+    ) +
+    ggplot2::geom_segment(
+      data = pts,
+      ggplot2::aes(x = 0, y = 0, xend = .data$ax, yend = .data$ay),
+      colour = "#E3E3E3", linewidth = 0.35
+    ) +
+    ggplot2::geom_polygon(
+      data = pts,
+      ggplot2::aes(x = .data$x, y = .data$y),
+      fill = theme_color, alpha = 0.22, colour = theme_color, linewidth = 1.1
+    ) +
+    ggplot2::geom_point(
+      data = pts,
+      ggplot2::aes(x = .data$x, y = .data$y),
+      shape = 21, fill = "white", colour = theme_color, size = 3, stroke = 1.3
+    ) +
+    ggplot2::geom_text(
+      data = pts,
+      ggplot2::aes(x = .data$vx, y = .data$vy, label = .data$value_label),
+      colour = theme_color, fontface = "bold", size = 3.6
+    ) +
+    ggplot2::geom_text(
+      data = pts,
+      ggplot2::aes(x = .data$lx, y = .data$ly, label = .data$label,
+                   hjust = .data$hjust, vjust = .data$vjust),
+      colour = "#333333", size = 3.5, lineheight = 0.9
+    ) +
+    ggplot2::coord_equal(xlim = c(-1.75, 1.75), ylim = c(-1.3, 1.3),
+                         clip = "off") +
+    pg_theme(base_color = theme_color) +
+    ggplot2::labs(title = title, subtitle = subtitle, caption = caption,
+                  x = NULL, y = NULL) +
+    ggplot2::theme(
+      axis.text     = ggplot2::element_blank(),
+      axis.ticks    = ggplot2::element_blank(),
+      panel.grid    = ggplot2::element_blank(),
+      plot.title    = ggplot2::element_text(hjust = 0.5),
+      plot.subtitle = ggplot2::element_text(hjust = 0.5)
+    )
 }

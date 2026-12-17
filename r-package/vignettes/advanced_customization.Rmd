@@ -166,48 +166,33 @@ generate_publigraphics(
 )
 ```
 
-## AI narrative generation
+## Narrative summaries (offline)
 
-publigraphics can generate structured narrative summaries for each
-production using the Anthropic Claude API. These narratives are
-automatically included in the notebook when an API key is available.
+publigraphics writes a short, structured narrative for each production
+entirely inside R. No external AI service and no API key are involved, so
+the pipeline runs the same way on any machine, offline included.
 
-### Setting up your API key
+For articles and books, `pg_narrative_article()` splits the abstract into
+sentences and scores them with bilingual (French/English) cue words, then
+picks four of them:
 
-Set the `ANTHROPIC_API_KEY` environment variable before calling the
-pipeline. The recommended approach is to add it to your `.Renviron` file:
+- **problem** (*problématique*): the question the paper addresses;
+- **key result** (*résultat*): the main finding;
+- **relevance** (*pertinence*): why it matters for policy or practice;
+- **open question** (*question ouverte*): limits or avenues for future work.
 
-```{r api-key-renviron}
-# In your .Renviron file (edit with usethis::edit_r_environ()):
-# ANTHROPIC_API_KEY=sk-ant-api03-xxxxxxxxxxxx
-```
-
-Alternatively, pass the key directly:
-
-```{r api-key-direct}
-generate_publigraphics(
-  author_name  = "Lastname, Firstname",
-  bib_file     = "my_library.bib",
-  api_key_claude = "sk-ant-api03-xxxxxxxxxxxx",
-  language     = "fr"
-)
-```
-
-### Calling `pg_run_all_narratives()` directly
-
-If you want finer control over narrative generation, you can call the
-function directly on a classified dataset:
+Every sentence is quoted verbatim from the abstract, so nothing is invented.
+When an item has no abstract, the narrative fields are `NA`. Seminars get a
+short template built from their metadata (`pg_narrative_seminar()`).
 
 ```{r narratives-direct}
 library(publigraphics)
 
-data <- pg_read_bib("my_library.bib") |>
-  pg_merge_inputs() |>
+data <- pg_read_bib(pg_example("duflo_articles.bib")) |>
   pg_classify()
 
 enriched <- pg_run_all_narratives(
   data      = data,
-  api_key   = Sys.getenv("ANTHROPIC_API_KEY"),
   lang      = "en",
   max_items = 10
 )
@@ -221,40 +206,28 @@ The function adds six columns to the tibble:
 | `narrative_pertinence` | Importance and context |
 | `narrative_resultat` | Main findings or contribution |
 | `narrative_question_ouverte` | Open question for further reflection |
-| `narrative_lang` | Language code used for generation |
-| `narrative_cached` | Whether the result was loaded from cache |
-
-### Caching
-
-To avoid redundant API calls on re-runs, pass a `cache_dir`:
-
-```{r narratives-cache}
-enriched <- pg_run_all_narratives(
-  data      = data,
-  api_key   = Sys.getenv("ANTHROPIC_API_KEY"),
-  lang      = "fr",
-  cache_dir = "narrative_cache"
-)
-```
-
-Each result is keyed by a hash of `pg_id`, `abstract`, and `lang`. On
-subsequent runs, cached results are loaded from `.rds` files instead of
-calling the API.
+| `narrative_lang` | Language code used for the headings |
+| `narrative_method` | `"extractive"`, `"template"` or `NA` |
 
 ### Controlling the scope
 
 Use the `types_to_process` and `max_items` arguments to limit which
-productions receive narratives:
+productions receive narratives (by default articles, seminars and books):
 
 ```{r narratives-scope}
 enriched <- pg_run_all_narratives(
   data             = data,
-  api_key          = Sys.getenv("ANTHROPIC_API_KEY"),
   lang             = "en",
   types_to_process = c("article", "book"),
   max_items        = 5
 )
 ```
+
+### Upgrading from 0.2
+
+Earlier versions called a remote API. The arguments `api_key`, `cache_dir`
+and `api_key_claude` are still accepted, but they are ignored with a
+warning: remove them from your scripts.
 
 ## Customising the cover page
 
@@ -418,7 +391,7 @@ ggplot(mtcars, aes(hp, mpg, colour = factor(cyl))) +
 | `pg_theme()` | Publication-ready ggplot2 theme |
 | `pg_palette()` | Colour palette generator |
 | `pg_build_cover()` | HTML cover page |
-| `pg_run_all_narratives()` | AI narrative summaries (Anthropic API) |
+| `pg_run_all_narratives()` | Offline extractive narrative summaries |
 | `generate_publigraphics()` | Full pipeline: data to notebook |
 
 For further details on each function, consult the package reference

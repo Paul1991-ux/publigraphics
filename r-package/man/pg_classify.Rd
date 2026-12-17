@@ -29,18 +29,21 @@ discriminant fields such as \code{type}, \code{venue}, and \code{role}.
    \code{article} \tab \verb{@article} \cr
    \code{book} \tab \verb{@book} \cr
    \code{book_chapter} \tab \verb{@incollection}, \verb{@inbook} \cr
-   \code{seminar} \tab \verb{@inproceedings}/\verb{@conference} with "seminar" in type/venue \cr
+   \code{seminar} \tab \verb{@inproceedings}/\verb{@conference} with "seminar" in type/venue, or CSV \code{seminar} \cr
    \code{conference} \tab \verb{@inproceedings}/\verb{@conference} (other) \cr
    \code{report} \tab \verb{@techreport}, \verb{@report} \cr
-   \code{thesis_supervised} \tab \verb{@phdthesis}/\verb{@mastersthesis} with \code{role == "supervisor"} \cr
+   \code{thesis_supervised} \tab \verb{@phdthesis}/\verb{@mastersthesis} with \code{role == "supervisor"}, a note such as "role:supervisor" / "supervised by", or listed in the CSV \cr
    \code{patent} \tab \verb{@patent}, or \verb{@misc} with \code{type == "patent"} \cr
-   \code{media} \tab \verb{@misc} with \code{type} in \code{"media"}, \code{"podcast"}, \code{"interview"} \cr
+   \code{media} \tab \verb{@misc} with \code{type} in \code{"media"}, \code{"podcast"}, \code{"interview"}, or CSV \code{media} \cr
    \code{project} \tab \verb{@misc}/CSV with \code{type} in \code{"project"}, \code{"grant"} \cr
    \code{award} \tab \verb{@misc}/CSV with \code{type} in \code{"award"}, \code{"prize"} \cr
    \code{expertise} \tab \verb{@misc}/CSV with \code{type} in \code{"expertise"}, \code{"consulting"} \cr
    \code{other} \tab Everything else (warning emitted) \cr
 }
 
+
+Rows read by \code{\link[=pg_read_extra]{pg_read_extra()}} carry their CSV category in \code{type_raw}
+(there is no \code{type} column); it is then used as the category.
 }
 }
 \examples{

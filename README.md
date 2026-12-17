@@ -2,20 +2,20 @@
 
 <!-- badges: start -->
 [![R-CMD-check](https://github.com/Paul1991-ux/publigraphics/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Paul1991-ux/publigraphics/actions/workflows/R-CMD-check.yaml)
-[![CRAN status](https://www.r-pkg.org/badges/version/publigraphics)](https://CRAN.R-project.org/package=publigraphics)
-[![codecov](https://codecov.io/gh/Paul1991-ux/publigraphics/branch/main/graph/badge.svg)](https://codecov.io/gh/Paul1991-ux/publigraphics)
 [![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 <!-- badges: end -->
 
-**Publication-ready academic portfolio notebooks from bibliographic data.**
+**Publication-ready academic portfolio notebooks and illustrated research
+graphics, generated from bibliographic data, entirely within R.**
 
-`publigraphics` is a three-component project for social researchers:
+`publigraphics` parses BibTeX/RIS/CSV files, classifies productions into 12
+types, and generates word clouds (TF-IDF + LDA), co-authorship networks,
+geographic maps, Gantt charts, a Scientific Influence Index, extractive
+narrative summaries and premium HTML/PDF notebooks. Bilingual FR/EN.
 
-| Component | Description |
-|-----------|-------------|
-| **R package** | Parse BibTeX/RIS/CSV, classify into 12 production types, generate word clouds (TF-IDF + LDA), co-authorship networks, geographic maps, Gantt charts, AI narratives (Claude API), and premium HTML/PDF notebooks. Bilingual FR/EN. |
-| **MCP Server** | Model Context Protocol server for integration with AI assistants. |
-| **JSS Article** | Companion paper submitted to the *Journal of Statistical Software*. |
+**Autonomous by design:** every text the package produces is computed locally
+in R. No external AI service and no API key are needed. Narrative summaries
+quote sentences from each abstract verbatim, so nothing is invented.
 
 **Author:** Paul Wambo -- Universite de Dschang
 ([ORCID: 0009-0005-6062-9227](https://orcid.org/0009-0005-6062-9227))
@@ -23,7 +23,6 @@
 ## Installation
 
 ```r
-# Install from GitHub
 # install.packages("remotes")
 remotes::install_github("Paul1991-ux/publigraphics", subdir = "r-package")
 ```
@@ -33,44 +32,47 @@ remotes::install_github("Paul1991-ux/publigraphics", subdir = "r-package")
 ```r
 library(publigraphics)
 
-# Load demo data (Esther Duflo bibliography)
-bib <- pg_read_bib(pg_example("duflo_demo.bib"))
-
-# Classify productions into 12 types
-classified <- pg_classify(bib)
-
-# Generate the full portfolio notebook
+# Full notebook from the bundled demo data (Esther Duflo bibliography)
 generate_publigraphics(
-  data      = classified,
-  author    = "Esther Duflo",
-  output    = "portfolio.html",
-  language  = "en"
+  author_name    = "Esther Duflo",
+  bib_file       = pg_example("duflo_articles.bib"),
+  extra_data     = pg_example("duflo_extra.csv"),
+  affiliation    = "Massachusetts Institute of Technology",
+  output_formats = "html",
+  language       = "en"
 )
+
+# Or step by step
+articles   <- pg_read_bib(pg_example("duflo_articles.bib"))
+classified <- pg_classify(articles)
+narratives <- pg_run_all_narratives(classified, lang = "en", max_items = 5)
+pg_card_article(narratives[1, ])
 ```
+
+`pg_example()` with no argument lists the bundled demo files.
 
 ## Main features
 
-- **Data import** -- BibTeX, RIS, and CSV parsing with automatic field mapping
+- **Data import** -- BibTeX, RIS and CSV parsing with automatic field mapping
 - **Classification** -- 12 academic production types (articles, books, chapters, theses, seminars, projects, awards, expertise, media, etc.)
 - **Thematic analysis** -- TF-IDF word clouds and LDA topic modelling
-- **Co-authorship networks** -- Interactive network graphs
-- **Geographic mapping** -- Conference and expertise locations on world maps
-- **Timeline & Gantt** -- Publication timelines and project Gantt charts
-- **AI narratives** -- Automatic section narratives via the Claude API
-- **Premium notebooks** -- Styled HTML and PDF output with cover page
-- **Bilingual** -- Full French/English interface
+- **Co-authorship networks** and **geographic mapping** of seminars
+- **Timeline & Gantt** -- publication timelines and project Gantt charts
+- **Scientific Influence Index** -- six-dimension score with radar chart
+- **Offline narratives** -- problem, key result, relevance and open question, extracted verbatim from abstracts
+- **Premium notebooks** -- styled HTML and PDF output with cover page
+- **Bilingual** -- full French/English interface
 
 ## Documentation
 
 - [Getting started vignette](https://paul1991-ux.github.io/publigraphics/articles/introduction.html)
 - [Advanced customization](https://paul1991-ux.github.io/publigraphics/articles/advanced-customization.html)
 - [Function reference](https://paul1991-ux.github.io/publigraphics/reference/index.html)
-- [pkgdown site](https://paul1991-ux.github.io/publigraphics/)
 
 ## Demo data
 
 The package ships with a curated subset of Esther Duflo's bibliography for
-demonstration and testing purposes.
+demonstration and testing purposes (`pg_example()`).
 
 ## License
 

@@ -104,3 +104,22 @@ test_that("pg_classify falls back to 'other' for unknown types", {
   result <- suppressWarnings(pg_classify(test_data))
   expect_equal(result$type_classified, "other")
 })
+
+test_that("pg_classify reads CSV categories stored in type_raw", {
+  extra <- pg_read_extra(pg_example("duflo_extra.csv"))
+  cl <- pg_classify(extra)
+  expect_false(any(cl$type_classified == "other"))
+  expect_true(all(c("seminar", "project", "award", "expertise", "media",
+                    "conference") %in% cl$type_classified))
+})
+
+test_that("pg_classify detects supervised theses from the note field", {
+  d <- tibble::tibble(
+    type_raw = c("mastersthesis", "phdthesis"),
+    title    = c("Supervised one", "Own thesis"),
+    note     = c("Supervised by Esther Duflo. role:supervisor", NA_character_),
+    source   = c("bib", "bib")
+  )
+  cl <- pg_classify(d)
+  expect_equal(cl$type_classified, c("thesis_supervised", "other"))
+})

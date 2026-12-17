@@ -4,11 +4,12 @@
 
 ## usethis namespace: start
 #' @importFrom dplyr filter mutate select arrange group_by summarise
-#'   left_join bind_rows distinct n rename pull slice_head across
+#'   left_join bind_rows distinct n rename pull slice_head slice_max across
 #'   row_number ungroup count desc
 #' @importFrom tibble tibble as_tibble
 #' @importFrom stringr str_detect str_trim str_to_lower str_extract
 #'   str_replace_all str_sub str_c str_wrap str_remove_all str_extract_all
+#'   str_squish
 #' @importFrom rlang .data .env
 #' @importFrom purrr map map_chr map_dfr map_lgl safely
 #' @importFrom glue glue glue_safe
@@ -24,5 +25,6 @@
 #' @importFrom htmltools HTML tags
 #' @importFrom utils head
 #' @importFrom methods as
+#' @importFrom stopwords stopwords_getsources
 ## usethis namespace: end
 NULL

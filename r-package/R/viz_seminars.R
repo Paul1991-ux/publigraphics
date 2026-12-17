@@ -1,6 +1,7 @@
 # ── viz_seminars.R ────────────────────────────────────────────────────────────
-# Visualisation and narrative functions for seminars and conferences.
-# Exported: pg_map_seminars, pg_network_seminars, pg_narrative_seminar.
+# Visualisation functions for seminars and conferences.
+# Exported: pg_map_seminars, pg_network_seminars.
+# (pg_narrative_seminar now lives in narratives.R.)
 # ──────────────────────────────────────────────────────────────────────────────
 
 # ── Geocoding cache (module-level environment) ───────────────────────────────
@@ -10,16 +11,29 @@
 
 #' Retrieve or initialise the geocoding cache file path
 #'
-#' @return Character. Path to the temporary RDS cache file.
+#' By default the cache lives in a session temporary file. A persistent
+#' location can be set with `pg_set_geocode_cache()` (used by
+#' [generate_publigraphics()] when `use_cache = TRUE`).
+#'
+#' @return Character. Path to the RDS cache file (it may not exist yet).
 #' @noRd
 pg_geocode_cache_path <- function() {
-  if (is.null(.geocode_env$cache_path) ||
-      !file.exists(.geocode_env$cache_path)) {
+  if (is.null(.geocode_env$cache_path)) {
     .geocode_env$cache_path <- tempfile(
       pattern = "pg_geocode_", fileext = ".rds"
     )
   }
   .geocode_env$cache_path
+}
+
+#' Set (or reset with `NULL`) the geocoding cache file path
+#' @param path Character(1) or `NULL`.
+#' @return The previous path, invisibly.
+#' @noRd
+pg_set_geocode_cache <- function(path) {
+  old <- .geocode_env$cache_path
+  .geocode_env$cache_path <- path
+  invisible(old)
 }
 
 #' Geocode locations with caching
@@ -640,222 +654,3 @@ pg_network_seminars <- function(data,
   p
 }
 
-
-# ── 3. AI Narrative Summary for One Seminar ──────────────────────────────────
-
-#' AI Narrative Summary for One Seminar or Conference
-#'
-#' Calls the Anthropic Claude API to generate a structured narrative summary
-#' for a single seminar or conference row. The response is a JSON object
-#' with four keys: `question_centrale`, `audience_ciblee`,
-#' `positionnement_debat`, `apport_original`.
-#'
-#' @param seminar_row A one-row data frame (or list) with at least a `title`
-#'   field. The fields `keywords`, `journal_or_venue`, `city`, `country`,
-#'   and `year` are used if available.
-#' @param api_key Character. Anthropic API key.
-#' @param lang Character. Language for the narrative: `"fr"` (default) or
-#'   `"en"`.
-#'
-#' @return A one-row [tibble::tibble()] with columns `question_centrale`,
-#'   `audience_ciblee`, `positionnement_debat`, and `apport_original`.
-#'   On failure all values are `NA_character_` and a warning is emitted.
-#'
-#' @examples
-#' \dontrun{
-#' seminar <- data[data$type_classified == "seminar", ][1, ]
-#' narr    <- pg_narrative_seminar(
-#'   seminar,
-#'   api_key = Sys.getenv("ANTHROPIC_API_KEY")
-#' )
-#' narr$question_centrale
-#' }
-#'
-#' @export
-pg_narrative_seminar <- function(seminar_row,
-                                 api_key,
-                                 lang = "fr") {
-
-  # ── Empty fallback tibble ───────────────────────────────────────────────
-  na_result <- tibble(
-    question_centrale    = NA_character_,
-    audience_ciblee      = NA_character_,
-    positionnement_debat = NA_character_,
-    apport_original      = NA_character_
-  )
-
-  # ── Validate inputs ────────────────────────────────────────────────────
-  if (missing(api_key) || is.null(api_key) || nchar(api_key) == 0L) {
-    pg_msg("error",
-           "Cl\u00e9 API Anthropic manquante.",
-           "Anthropic API key is missing.")
-    return(na_result)
-  }
-
-  # ── Extract fields safely ──────────────────────────────────────────────
-  safe_field <- function(row, field) {
-    tryCatch({
-      val <- row[[field]]
-      if (is.null(val)) return(NA_character_)
-      # Handle list-columns (e.g., keywords stored as list)
-      if (is.list(val)) {
-        val <- unlist(val)
-        if (length(val) == 0L || all(is.na(val))) return(NA_character_)
-        return(paste(val, collapse = ", "))
-      }
-      val <- as.character(val)
-      if (is.na(val) || nchar(str_trim(val)) == 0L) NA_character_ else val
-    }, error = function(e) NA_character_)
-  }
-
-  title_val <- safe_field(seminar_row, "title")
-  keywords_val <- safe_field(seminar_row, "keywords")
-  venue_val <- safe_field(seminar_row, "journal_or_venue")
-  city_val <- safe_field(seminar_row, "city")
-  country_val <- safe_field(seminar_row, "country")
-  year_val <- safe_field(seminar_row, "year")
-
-  if (is.na(title_val)) {
-    pg_msg("warn",
-           "Titre de s\u00e9minaire manquant, narration ignor\u00e9e.",
-           "Seminar title missing, skipping narrative.")
-    return(na_result)
-  }
-
-  # ── Build prompt ───────────────────────────────────────────────────────
-  if (lang == "fr") {
-    system_prompt <- paste0(
-      "Tu es un assistant acad\u00e9mique expert en sciences sociales, ",
-      "sp\u00e9cialis\u00e9 dans l\u2019analyse des interventions en s\u00e9minaires ",
-      "et conf\u00e9rences. Pour l\u2019intervention suivante, g\u00e9n\u00e8re un ",
-      "r\u00e9sum\u00e9 narratif structur\u00e9 sous forme de JSON avec exactement ",
-      "4 cl\u00e9s : ",
-      "\"question_centrale\" (la question ou th\u00e9matique centrale ",
-      "de l\u2019intervention, 1-2 phrases), ",
-      "\"audience_ciblee\" (le public vis\u00e9 et le contexte ",
-      "de l\u2019\u00e9v\u00e9nement, 1-2 phrases), ",
-      "\"positionnement_debat\" (comment cette intervention se ",
-      "positionne dans le d\u00e9bat scientifique, 1-2 phrases), ",
-      "\"apport_original\" (la contribution originale ou la valeur ",
-      "ajout\u00e9e de cette intervention, 1-2 phrases). ",
-      "R\u00e9ponds UNIQUEMENT avec le JSON valide, sans texte suppl\u00e9mentaire."
-    )
-  } else {
-    system_prompt <- paste0(
-      "You are an expert academic assistant in social sciences, ",
-      "specialising in the analysis of seminar and conference ",
-      "presentations. For the following intervention, generate a ",
-      "structured narrative summary as JSON with exactly 4 keys: ",
-      "\"question_centrale\" (the central question or theme of the ",
-      "presentation, 1-2 sentences), ",
-      "\"audience_ciblee\" (the target audience and event context, ",
-      "1-2 sentences), ",
-      "\"positionnement_debat\" (how this intervention is positioned ",
-      "in the scientific debate, 1-2 sentences), ",
-      "\"apport_original\" (the original contribution or added value ",
-      "of this intervention, 1-2 sentences). ",
-      "Reply ONLY with valid JSON, no additional text."
-    )
-  }
-
-  # Compose context string with available metadata
-  context_parts <- c(
-    paste0("Titre : ", title_val)
-  )
-  if (!is.na(keywords_val)) {
-    context_parts <- c(context_parts, paste0("Mots-cl\u00e9s : ", keywords_val))
-  }
-  if (!is.na(venue_val)) {
-    context_parts <- c(context_parts, paste0("\u00c9v\u00e9nement : ", venue_val))
-  }
-  location_parts <- c()
-  if (!is.na(city_val)) location_parts <- c(location_parts, city_val)
-  if (!is.na(country_val)) location_parts <- c(location_parts, country_val)
-  if (length(location_parts) > 0L) {
-    context_parts <- c(context_parts,
-                       paste0("Lieu : ", paste(location_parts, collapse = ", ")))
-  }
-  if (!is.na(year_val)) {
-    context_parts <- c(context_parts, paste0("Ann\u00e9e : ", year_val))
-  }
-
-  user_content <- paste(context_parts, collapse = "\n")
-
-  # ── Call Anthropic API ─────────────────────────────────────────────────
-  result <- tryCatch({
-
-    body_list <- list(
-      model      = "claude-sonnet-4-20250514",
-      max_tokens = 500L,
-      system     = system_prompt,
-      messages   = list(
-        list(role = "user", content = user_content)
-      )
-    )
-
-    resp <- httr2::request("https://api.anthropic.com/v1/messages") |>
-      httr2::req_headers(
-        `x-api-key`         = api_key,
-        `anthropic-version`  = "2023-06-01",
-        `content-type`       = "application/json"
-      ) |>
-      httr2::req_body_json(body_list) |>
-      httr2::req_timeout(60) |>
-      httr2::req_error(is_error = function(resp) FALSE) |>
-      httr2::req_perform()
-
-    status <- httr2::resp_status(resp)
-    if (status != 200L) {
-      pg_msg("warn",
-             glue("API Anthropic : statut HTTP {status}."),
-             glue("Anthropic API: HTTP status {status}."))
-      return(na_result)
-    }
-
-    resp_body <- httr2::resp_body_json(resp)
-
-    # Extract text content from the response
-    raw_text <- resp_body$content[[1L]]$text
-
-    # Parse JSON from the response
-    parsed <- jsonlite::fromJSON(raw_text, simplifyVector = TRUE)
-
-    expected_keys <- c("question_centrale", "audience_ciblee",
-                       "positionnement_debat", "apport_original")
-    missing_keys  <- setdiff(expected_keys, names(parsed))
-    if (length(missing_keys) > 0L) {
-      pg_msg("warn",
-             paste0("Cl\u00e9s JSON manquantes : ",
-                    paste(missing_keys, collapse = ", ")),
-             paste0("Missing JSON keys: ",
-                    paste(missing_keys, collapse = ", ")))
-    }
-
-    tibble(
-      question_centrale    = as.character(
-        parsed$question_centrale    %||% NA_character_
-      ),
-      audience_ciblee      = as.character(
-        parsed$audience_ciblee      %||% NA_character_
-      ),
-      positionnement_debat = as.character(
-        parsed$positionnement_debat %||% NA_character_
-      ),
-      apport_original      = as.character(
-        parsed$apport_original      %||% NA_character_
-      )
-    )
-
-  }, error = function(e) {
-    pg_msg("warn",
-           glue("Erreur API narrative s\u00e9minaire : {conditionMessage(e)}"),
-           glue("Seminar narrative API error: {conditionMessage(e)}"))
-    na_result
-  })
-
-  pg_msg("success",
-         glue("Narration g\u00e9n\u00e9r\u00e9e pour : {pg_truncate(title_val, 50L)}"),
-         glue("Narrative generated for: {pg_truncate(title_val, 50L)}"))
-
-  result
-}

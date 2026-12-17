@@ -4,14 +4,19 @@
 \alias{pg_timeline_articles}
 \title{Chronological Timeline of Articles}
 \usage{
-pg_timeline_articles(data, color_by = "journal", theme_color = "#1B4F72")
+pg_timeline_articles(
+  data,
+  color_by = "journal_or_venue",
+  theme_color = "#1B4F72"
+)
 }
 \arguments{
 \item{data}{A data frame containing at least \code{type_classified}, \code{year},
 \code{title}, and the column specified in \code{color_by}.}
 
 \item{color_by}{Character. Column name used for point colour
-(default \code{"journal"}).}
+(default \code{"journal_or_venue"}). The legend is hidden when there are more
+than 8 groups or when colouring by \code{"year"} (redundant with the x axis).}
 
 \item{theme_color}{Character. Base hex colour for the theme
 (default \code{"#1B4F72"}).}
@@ -27,7 +32,7 @@ truncated titles.
 \examples{
 \dontrun{
 bib <- pg_read_bib("references.bib")
-pg_timeline_articles(bib, color_by = "journal")
+pg_timeline_articles(bib, color_by = "journal_or_venue")
 }
 
 }

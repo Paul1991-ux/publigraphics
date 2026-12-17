@@ -4,15 +4,23 @@
 \alias{pg_card_article}
 \title{HTML Card for One Article with Narrative Summary}
 \usage{
-pg_card_article(article_row, narrative, theme_color = "#1B4F72", lang = "fr")
+pg_card_article(
+  article_row,
+  narrative = NULL,
+  theme_color = "#1B4F72",
+  lang = "fr"
+)
 }
 \arguments{
-\item{article_row}{A one-row data frame with article metadata. Expected
-fields: \code{title}, \code{author}, \code{journal}, \code{year}, \code{doi}.}
+\item{article_row}{A one-row data frame with article metadata: \code{title},
+\code{authors} (list-column, canonical schema) or \code{author},
+\code{journal_or_venue} (canonical) or \code{journal}, \code{year}, \code{doi}.}
 
 \item{narrative}{A one-row \code{\link[tibble:tibble]{tibble::tibble()}} as returned by
 \code{\link[=pg_narrative_article]{pg_narrative_article()}}, with columns \code{problematique}, \code{pertinence},
-\code{resultat}, \code{question_ouverte}.}
+\code{resultat}, \code{question_ouverte}. If \code{NULL} (default), the
+\verb{narrative_*} columns added by \code{\link[=pg_run_all_narratives]{pg_run_all_narratives()}} are used when
+present; otherwise the narrative is extracted from \code{article_row}.}
 
 \item{theme_color}{Character. Hex colour for the left border and header
 badge (default \code{"#1B4F72"}).}
@@ -26,13 +34,15 @@ Quarto documents via \code{\link[htmltools:HTML]{htmltools::HTML()}}.
 \description{
 Generates an HTML card for a single article that includes bibliographic
 metadata (title, authors, journal, DOI) and the four narrative sections
-produced by \code{\link[=pg_narrative_article]{pg_narrative_article()}}.
+produced by \code{\link[=pg_narrative_article]{pg_narrative_article()}}. All text is HTML-escaped, so titles
+or abstracts containing \code{&}, \code{<} or \code{>} cannot break the page.
 }
 \examples{
-\dontrun{
+bib       <- pg_read_bib(pg_example("duflo_articles.bib")) |> pg_classify()
 article   <- bib[1, ]
-narrative <- pg_narrative_article(article, api_key = Sys.getenv("ANTHROPIC_API_KEY"))
+narrative <- pg_narrative_article(article)
 html_card <- pg_card_article(article, narrative)
+\dontrun{
 htmltools::browsable(htmltools::HTML(html_card))
 }
 

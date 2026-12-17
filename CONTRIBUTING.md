@@ -47,4 +47,4 @@ when filing issues.
 ## Questions?
 
 Open a discussion on the [GitHub Discussions](https://github.com/Paul1991-ux/publigraphics/discussions)
-page or contact Paul Wambo at paulwambo2@gmail.com.
+page or contact Paul Wambo at paulwambo02@gmail.com.

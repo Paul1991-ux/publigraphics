@@ -55,16 +55,19 @@ pg_type_labels <- function() {
 #' | `article`            | `@article`                                               |
 #' | `book`               | `@book`                                                  |
 #' | `book_chapter`       | `@incollection`, `@inbook`                               |
-#' | `seminar`            | `@inproceedings`/`@conference` with "seminar" in type/venue |
+#' | `seminar`            | `@inproceedings`/`@conference` with "seminar" in type/venue, or CSV `seminar` |
 #' | `conference`         | `@inproceedings`/`@conference` (other)                   |
 #' | `report`             | `@techreport`, `@report`                                 |
-#' | `thesis_supervised`  | `@phdthesis`/`@mastersthesis` with `role == "supervisor"` |
+#' | `thesis_supervised`  | `@phdthesis`/`@mastersthesis` with `role == "supervisor"`, a note such as "role:supervisor" / "supervised by", or listed in the CSV |
 #' | `patent`             | `@patent`, or `@misc` with `type == "patent"`            |
-#' | `media`              | `@misc` with `type` in `"media"`, `"podcast"`, `"interview"` |
+#' | `media`              | `@misc` with `type` in `"media"`, `"podcast"`, `"interview"`, or CSV `media` |
 #' | `project`            | `@misc`/CSV with `type` in `"project"`, `"grant"`        |
 #' | `award`              | `@misc`/CSV with `type` in `"award"`, `"prize"`          |
 #' | `expertise`          | `@misc`/CSV with `type` in `"expertise"`, `"consulting"` |
 #' | `other`              | Everything else (warning emitted)                        |
+#'
+#' Rows read by [pg_read_extra()] carry their CSV category in `type_raw`
+#' (there is no `type` column); it is then used as the category.
 #'
 #' @examples
 #' # Build a small demo tibble that mimics pg_merge_inputs() output
@@ -125,6 +128,19 @@ pg_classify <- function(data) {
     disc  <- str_to_lower(str_trim(data$type))
     ven   <- str_to_lower(str_trim(data$venue))
     role  <- str_to_lower(str_trim(data$role))
+    note  <- if ("note" %in% colnames(data)) {
+      str_to_lower(as.character(data$note))
+    } else {
+      rep(NA_character_, nrow(data))
+    }
+    from_extra <- if ("source" %in% colnames(data)) {
+      !is.na(data$source) & data$source == "extra"
+    } else {
+      rep(FALSE, nrow(data))
+    }
+    # pg_read_extra() stores the CSV category in `type_raw` (no `type`
+    # column), so CSV rows fall back on it for the category rules below.
+    disc  <- ifelse(is.na(disc), raw, disc)
 
     # ── Vectorised classification ────────────────────────────────────────────
     classified <- rep(NA_character_, nrow(data))
@@ -152,7 +168,9 @@ pg_classify <- function(data) {
     seminar_in_type  <- !is.na(disc) & str_detect(disc, "seminar")
     seminar_in_venue <- !is.na(ven)  & str_detect(ven,  "seminar")
     classified <- ifelse(
-      is.na(classified) & is_proceedings & (seminar_in_type | seminar_in_venue),
+      is.na(classified) &
+        ((is_proceedings & (seminar_in_type | seminar_in_venue)) |
+           raw == "seminar"),
       "seminar", classified
     )
 
@@ -169,8 +187,16 @@ pg_classify <- function(data) {
     )
 
     # 7. thesis_supervised
-    is_thesis   <- raw %in% c("phdthesis", "mastersthesis")
-    is_supervisor <- !is.na(role) & str_detect(role, "supervisor")
+    is_thesis   <- raw %in% c("phdthesis", "mastersthesis", "thesis",
+                              "thesis_supervised")
+    # Supervision is read from `role`, from the note ("role:supervisor",
+    # "supervised by", "dirig\u00e9e par", "encadr\u00e9e par"), or implied when the
+    # thesis is listed in the supplementary CSV of the researcher's outputs.
+    is_supervisor <- (!is.na(role) & str_detect(role, "supervisor")) |
+      (!is.na(note) & str_detect(
+        note, "role:\\s*supervisor|supervised by|dirig\u00e9e? par|encadr\u00e9e? par"
+      )) |
+      from_extra
     classified <- ifelse(
       is.na(classified) & is_thesis & is_supervisor,
       "thesis_supervised", classified
@@ -188,8 +214,8 @@ pg_classify <- function(data) {
 
     # 9. media (@misc with type in media/podcast/interview)
     classified <- ifelse(
-      is.na(classified) & raw == "misc" & !is.na(disc) &
-        disc %in% c("media", "podcast", "interview"),
+      is.na(classified) & raw %in% c("misc", "media", "podcast", "interview") &
+        !is.na(disc) & disc %in% c("media", "podcast", "interview"),
       "media", classified
     )
 

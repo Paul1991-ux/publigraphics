@@ -9,40 +9,84 @@
 
 # ── Internal: Journal prestige tiers ────────────────────────────────────────
 
-#' Map journal names to prestige tiers
+#' Normalise journal names for matching
+#' @noRd
+pg_norm_journal <- function(x) {
+  x |>
+    as.character() |>
+    str_to_lower() |>
+    str_replace_all("&", " and ") |>
+    str_replace_all("[^a-z0-9 ]", " ") |>
+    str_squish() |>
+    stringr::str_remove("^the ")
+}
+
+#' Look up SJR quartiles in the bundled journal table
+#'
+#' Exact match on normalised names against `inst/extdata/journal_rankings.csv`.
+#'
+#' @param journal Character vector of journal names.
+#' @return Character vector of quartiles (`NA` when the journal is unknown).
+#' @noRd
+pg_lookup_quartile <- function(journal) {
+  path <- system.file("extdata", "journal_rankings.csv", package = "publigraphics")
+  if (!nzchar(path)) return(rep(NA_character_, length(journal)))
+  ref <- utils::read.csv(path, stringsAsFactors = FALSE)
+  ref$key <- pg_norm_journal(ref$journal)
+  ref$sjr_quartile[match(pg_norm_journal(journal), ref$key)]
+}
+
+#' Map journal names to prestige scores
+#'
+#' Priority, element by element: (1) the SJR quartile supplied in the data,
+#' (2) the quartile found in the bundled `journal_rankings.csv` table,
+#' (3) an exact match on a short list of well-known journals. Journals that
+#' are not recognised receive a neutral score of 3: prestige is never
+#' inferred from generic words such as "science", "journal" or "review" in
+#' a journal's name.
 #'
 #' @param journal Character vector of journal names.
 #' @param sjr_quartile Optional character vector of SJR quartiles (Q1-Q4).
-#' @return Numeric vector of prestige scores (1-10).
+#' @return Numeric vector of prestige scores (2-10).
 #' @noRd
 pg_journal_prestige <- function(journal, sjr_quartile = NULL) {
 
-  # If SJR quartile data is available, use it directly
-  if (!is.null(sjr_quartile) && !all(is.na(sjr_quartile))) {
-    score <- dplyr::case_when(
-      sjr_quartile == "Q1" ~ 10,
-      sjr_quartile == "Q2" ~ 7,
-      sjr_quartile == "Q3" ~ 4,
-      sjr_quartile == "Q4" ~ 2,
-      TRUE ~ 3
-    )
-    return(score)
-  }
+  n <- length(journal)
+  q <- if (is.null(sjr_quartile)) rep(NA_character_, n) else as.character(sjr_quartile)
+  q[!q %in% c("Q1", "Q2", "Q3", "Q4")] <- NA_character_
+  missing_q <- is.na(q)
+  if (any(missing_q)) q[missing_q] <- pg_lookup_quartile(journal[missing_q])
 
-  # Fallback: heuristic based on known top journal names
-  j <- stringr::str_to_lower(journal)
-  dplyr::case_when(
-    # Tier 1 (10 pts): Top-5 economics + Science/Nature
-    stringr::str_detect(j, "econometrica|quarterly journal of econ|american economic review|journal of political economy|review of economic studies|science|nature") ~ 10,
-    # Tier 2 (8 pts): Top field journals
-    stringr::str_detect(j, "journal of economic literature|journal of economic perspectives|review of economics and statistics|economic journal|journal of finance|american journal of|lancet|new england journal|cell") ~ 8,
-    # Tier 3 (6 pts): Very good journals
-    stringr::str_detect(j, "american economic journal|world bank economic|journal of development econ|annual review|handbook|economic policy|journal of public econ") ~ 6,
-    # Tier 4 (4 pts): Good journals
-    stringr::str_detect(j, "economic|journal|review|quarterly") ~ 4,
-    # Tier 5 (2 pts): Other
-    TRUE ~ 2
+  from_quartile <- dplyr::case_when(
+    q == "Q1" ~ 10,
+    q == "Q2" ~ 7,
+    q == "Q3" ~ 4,
+    q == "Q4" ~ 2,
+    TRUE ~ NA_real_
   )
+
+  j <- pg_norm_journal(journal)
+  tier1 <- c("science", "nature", "econometrica", "quarterly journal of economics",
+             "american economic review", "journal of political economy",
+             "review of economic studies")
+  tier2 <- c("journal of economic literature", "journal of economic perspectives",
+             "review of economics and statistics", "economic journal",
+             "journal of finance", "lancet", "new england journal of medicine",
+             "cell")
+  tier3 <- c("world bank economic review", "journal of development economics",
+             "economic policy", "journal of public economics",
+             "journal of economic geography", "regional science and urban economics",
+             "journal of urban economics", "journal of regional science")
+
+  from_name <- dplyr::case_when(
+    j %in% tier1 ~ 10,
+    j %in% tier2 ~ 8,
+    j %in% tier3 ~ 6,
+    stringr::str_detect(j, "^(american economic journal|annual review of|handbook of)") ~ 6,
+    TRUE ~ 3
+  )
+
+  dplyr::coalesce(from_quartile, from_name)
 }
 
 
@@ -57,11 +101,11 @@ pg_journal_prestige <- function(journal, sjr_quartile = NULL) {
 #' @return Numeric score between 0 and 1.
 #' @noRd
 pg_author_position_score <- function(authors_raw, focal_author) {
-  if (is.na(authors_raw) || is.na(focal_author)) return(0.5)
+  if (length(focal_author) != 1L || is.na(focal_author)) return(0.5)
 
   authors <- pg_clean_authors(authors_raw)
+  if (all(is.na(authors))) return(0.5)
   n <- length(authors)
-  if (n == 0L) return(0.5)
 
   focal_lower <- stringr::str_to_lower(focal_author)
   positions <- which(stringr::str_detect(
@@ -844,65 +888,25 @@ pg_sii_radar <- function(sii_result, theme_color = "#1B4F72", lang = "fr") {
 
     label_col <- if (identical(lang, "fr")) "label_fr" else "label_en"
 
-    plot_data <- dims |>
-      dplyr::mutate(
-        label = .data[[label_col]],
-        angle = seq(0, 2 * pi * (1 - 1/dplyr::n()), length.out = dplyr::n()),
-        score_bounded = pmin(100, pmax(0, .data$score))
-      )
+    score_bounded <- pmin(100, pmax(0, dims$score))
 
-    # Close the polygon
-    plot_data <- dplyr::bind_rows(plot_data, plot_data[1, ])
-
-    fill_col <- colorspace::lighten(theme_color, 0.6)
-
-    p <- ggplot2::ggplot(plot_data) +
-      ggplot2::coord_polar(start = -pi/6) +
-      # Background circles
-      ggplot2::geom_hline(yintercept = c(25, 50, 75, 100),
-                          colour = "#EEEEEE", linewidth = 0.3) +
-      # Filled polygon
-      ggplot2::geom_polygon(
-        ggplot2::aes(x = seq_len(nrow(plot_data)), y = .data$score_bounded),
-        fill = fill_col, colour = theme_color, linewidth = 1.2, alpha = 0.4
-      ) +
-      # Score points
-      ggplot2::geom_point(
-        ggplot2::aes(x = seq_len(nrow(plot_data)), y = .data$score_bounded),
-        colour = theme_color, size = 3, fill = "white", shape = 21, stroke = 1.5
-      ) +
-      # Score labels
-      ggplot2::geom_text(
-        ggplot2::aes(x = seq_len(nrow(plot_data)),
-                     y = .data$score_bounded + 8,
-                     label = round(.data$score_bounded)),
-        colour = theme_color, fontface = "bold", size = 3.5
-      ) +
-      ggplot2::scale_x_continuous(
-        breaks = seq_len(nrow(dims)),
-        labels = plot_data$label[seq_len(nrow(dims))]
-      ) +
-      ggplot2::scale_y_continuous(limits = c(0, 120), breaks = c(25, 50, 75, 100)) +
-      ggplot2::labs(
-        title = if (lang == "fr") {
-          glue::glue("Scientific Influence Index: {sii_result$sii}/100")
-        } else {
-          glue::glue("Scientific Influence Index: {sii_result$sii}/100")
-        },
-        subtitle = if (lang == "fr") {
-          "Profil multidimensionnel de l'influence scientifique"
-        } else {
-          "Multidimensional scientific influence profile"
-        }
-      ) +
-      pg_theme(base_color = theme_color) +
-      ggplot2::theme(
-        axis.title = ggplot2::element_blank(),
-        axis.text.y = ggplot2::element_blank(),
-        panel.grid.major = ggplot2::element_blank(),
-        plot.title = ggplot2::element_text(hjust = 0.5),
-        plot.subtitle = ggplot2::element_text(hjust = 0.5)
-      )
+    # Straight-edged radar (Cartesian coordinates), see pg_radar_plot()
+    p <- pg_radar_plot(
+      labels       = stringr::str_wrap(dims[[label_col]], width = 16),
+      values       = score_bounded,
+      value_labels = round(score_bounded),
+      theme_color  = theme_color,
+      title        = if (identical(lang, "fr")) {
+        glue::glue("Indice d'influence scientifique : {sii_result$sii}/100")
+      } else {
+        glue::glue("Scientific Influence Index: {sii_result$sii}/100")
+      },
+      subtitle     = if (identical(lang, "fr")) {
+        "Profil multidimensionnel de l'influence scientifique"
+      } else {
+        "Multidimensional scientific influence profile"
+      }
+    )
 
     p
 

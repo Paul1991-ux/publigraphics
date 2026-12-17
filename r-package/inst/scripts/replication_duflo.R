@@ -1,12 +1,12 @@
 #!/usr/bin/env Rscript
 # =============================================================================
-# replication_duflo.R — PubliGraphics v0.2.0 Replication Script
+# replication_duflo.R — PubliGraphics v0.3.0 Replication Script
 # =============================================================================
 #
 # Replicates the full PubliGraphics pipeline using Esther Duflo's public data
 # (bundled in the package as demo data).
 #
-# Author: Paul Wambo <paulwambo2@gmail.com>
+# Author: Paul Wambo <paulwambo02@gmail.com>
 # ORCID:  0009-0005-6062-9227
 # License: MIT
 #
@@ -85,11 +85,12 @@ cli_alert_success("Summary table saved to {summary_csv}")
 cli_h2("Step 4: Statistics Banner")
 
 stats <- pg_stats_banner(classified)
-cli_alert_info("Total productions: {stats$Total}")
-cli_alert_info("Articles: {stats$Articles} | Books: {stats$Books}")
-cli_alert_info("Seminars: {stats$Seminars} | Projects: {stats$Projects}")
-cli_alert_info("Theses: {stats$Theses} | Awards: {stats$Awards}")
-cli_alert_info("Career span: {stats$Career_span} years ({stats$First_year}\u2013{stats$Last_year})")
+year_span <- range(classified$year, na.rm = TRUE)
+cli_alert_info("Total productions: {stats$total_productions}")
+cli_alert_info("Articles: {stats$n_articles} | Books: {stats$n_books} | Chapters: {stats$n_book_chapters}")
+cli_alert_info("Seminars: {stats$n_seminars} | Conferences: {stats$n_conferences} | Projects: {stats$n_projects}")
+cli_alert_info("Theses: {stats$n_theses} | Awards: {stats$n_awards} | Expertise: {stats$n_expertise}")
+cli_alert_info("Career span: {stats$career_years} years ({year_span[1]}\u2013{year_span[2]})")
 
 # =============================================================================
 # STEP 5: Scientific Influence Index (SII)
@@ -135,7 +136,7 @@ save_plot <- function(p, filename, width = 10, height = 7) {
 # 6a. Word cloud
 tryCatch({
   wc <- pg_wordcloud_articles(classified)
-  save_plot(wc, "wordcloud_articles.png", width = 8, height = 8)
+  save_plot(wc$plot, "wordcloud_articles.png", width = 8, height = 8)
 }, error = function(e) cli_alert_warning("Word cloud: {conditionMessage(e)}"))
 
 # 6b. Timeline

@@ -1,7 +1,7 @@
 # ── viz_articles.R ─────────────────────────────────────────────────────────────
 # Visualisation and narrative functions for scientific articles.
-# Exported: pg_wordcloud_articles, pg_timeline_articles,
-#           pg_narrative_article, pg_card_article.
+# Exported: pg_wordcloud_articles, pg_timeline_articles, pg_card_article.
+# (pg_narrative_article now lives in narratives.R.)
 # ──────────────────────────────────────────────────────────────────────────────
 
 # ── 1. Word Cloud (TF-IDF + LDA) ─────────────────────────────────────────────
@@ -209,7 +209,7 @@ pg_wordcloud_articles <- function(data,
       # Assign each word to its dominant topic
       beta_df |>
         group_by(.data$term) |>
-        slice_head(n = 1L, order_by = dplyr::desc(.data$beta)) |>
+        slice_max(.data$beta, n = 1L, with_ties = FALSE) |>
         ungroup() |>
         select(word = "term", topic = "topic") |>
         mutate(topic = as.integer(.data$topic))
@@ -312,7 +312,8 @@ pg_wordcloud_articles <- function(data,
 #' @param data A data frame containing at least `type_classified`, `year`,
 #'   `title`, and the column specified in `color_by`.
 #' @param color_by Character. Column name used for point colour
-#'   (default `"journal"`).
+#'   (default `"journal_or_venue"`). The legend is hidden when there are more
+#'   than 8 groups or when colouring by `"year"` (redundant with the x axis).
 #' @param theme_color Character. Base hex colour for the theme
 #'   (default `"#1B4F72"`).
 #'
@@ -321,12 +322,12 @@ pg_wordcloud_articles <- function(data,
 #' @examples
 #' \dontrun{
 #' bib <- pg_read_bib("references.bib")
-#' pg_timeline_articles(bib, color_by = "journal")
+#' pg_timeline_articles(bib, color_by = "journal_or_venue")
 #' }
 #'
 #' @export
 pg_timeline_articles <- function(data,
-                                 color_by    = "journal",
+                                 color_by    = "journal_or_venue",
                                  theme_color = "#1B4F72") {
 
   set.seed(2024L)
@@ -395,6 +396,9 @@ pg_timeline_articles <- function(data,
 
   # ── Determine palette ───────────────────────────────────────────────────────
   n_groups <- length(unique(timeline_df$color_var))
+  # A legend is only informative for a handful of groups, and never when the
+  # colour repeats the x axis (year).
+  show_legend <- n_groups <= 8L && !identical(color_by, "year")
 
   # ── Build plot ──────────────────────────────────────────────────────────────
   p <- tryCatch({
@@ -434,8 +438,14 @@ pg_timeline_articles <- function(data,
         }
       } +
       ggplot2::scale_x_continuous(
-        breaks = scales::breaks_pretty(n = 8)
+        breaks = scales::breaks_pretty(n = 8),
+        # Leave room on the right so that left-aligned titles are not clipped
+        expand = ggplot2::expansion(mult = c(0.03, 0.30))
       ) +
+      ggplot2::scale_y_continuous(
+        expand = ggplot2::expansion(mult = c(0.15, 0.25))
+      ) +
+      ggplot2::coord_cartesian(clip = "off") +
       pg_theme(base_color = theme_color) +
       ggplot2::labs(
         title    = "Frise chronologique des articles | Article Timeline",
@@ -446,7 +456,8 @@ pg_timeline_articles <- function(data,
       ggplot2::theme(
         axis.text.y  = ggplot2::element_blank(),
         axis.ticks.y = ggplot2::element_blank(),
-        panel.grid.major.y = ggplot2::element_blank()
+        panel.grid.major.y = ggplot2::element_blank(),
+        legend.position = if (show_legend) "bottom" else "none"
       )
   }, error = function(e) {
     pg_msg("error",
@@ -463,185 +474,23 @@ pg_timeline_articles <- function(data,
 }
 
 
-# ── 3. AI Narrative Summary ──────────────────────────────────────────────────
-
-#' AI Narrative Summary for One Article
-#'
-#' Calls the Anthropic Claude API to generate a structured narrative summary for
-#' a single article row. The response is a JSON object with four keys:
-#' `problematique`, `pertinence`, `resultat`, `question_ouverte`.
-#'
-#' @param article_row A one-row data frame (or list) with at least `title`,
-#'   `abstract`, and `keywords` fields.
-#' @param api_key Character. Anthropic API key.
-#' @param lang Character. Language for the narrative: `"fr"` (default) or
-#'   `"en"`.
-#'
-#' @return A one-row [tibble::tibble()] with columns `problematique`,
-#'   `pertinence`, `resultat`, and `question_ouverte`. On failure all values
-#'   are `NA_character_` and a warning is emitted.
-#'
-#' @examples
-#' \dontrun{
-#' article <- bib[1, ]
-#' narr    <- pg_narrative_article(article, api_key = Sys.getenv("ANTHROPIC_API_KEY"))
-#' narr$problematique
-#' }
-#'
-#' @export
-pg_narrative_article <- function(article_row,
-                                 api_key,
-                                 lang = "fr") {
-
-  # ── Empty fallback tibble ───────────────────────────────────────────────────
-  na_result <- tibble(
-    problematique  = NA_character_,
-    pertinence     = NA_character_,
-    resultat       = NA_character_,
-    question_ouverte = NA_character_
-  )
-
-  # ── Validate inputs ────────────────────────────────────────────────────────
-  if (missing(api_key) || is.null(api_key) || nchar(api_key) == 0L) {
-    pg_msg("error",
-           "Cl\u00e9 API Anthropic manquante.",
-           "Anthropic API key is missing.")
-    return(na_result)
-  }
-
-  title_val    <- as.character(
-    if ("title" %in% names(article_row)) article_row$title else NA_character_
-  )
-  abstract_val <- as.character(
-    if ("abstract" %in% names(article_row)) article_row$abstract else ""
-  )
-  keywords_val <- as.character(
-    if ("keywords" %in% names(article_row)) article_row$keywords else ""
-  )
-
-  if (is.na(title_val) || nchar(str_trim(title_val)) == 0L) {
-    pg_msg("warn",
-           "Titre d'article manquant, narration ignor\u00e9e.",
-           "Article title missing, skipping narrative.")
-    return(na_result)
-  }
-
-  # ── Build prompt ────────────────────────────────────────────────────────────
-  if (lang == "fr") {
-    system_prompt <- paste0(
-      "Tu es un assistant acad\u00e9mique expert en sciences sociales. ",
-      "Pour l\u2019article suivant, g\u00e9n\u00e8re un r\u00e9sum\u00e9 narratif structur\u00e9 ",
-      "sous forme de JSON avec exactement 4 cl\u00e9s : ",
-      "\"problematique\" (la question de recherche, 1-2 phrases), ",
-      "\"pertinence\" (l\u2019importance et le contexte, 1-2 phrases), ",
-      "\"resultat\" (les principaux r\u00e9sultats, 1-2 phrases), ",
-      "\"question_ouverte\" (une question ouverte pour prolonger la r\u00e9flexion, 1 phrase). ",
-      "R\u00e9ponds UNIQUEMENT avec le JSON valide, sans texte suppl\u00e9mentaire."
-    )
-  } else {
-    system_prompt <- paste0(
-      "You are an expert academic assistant in social sciences. ",
-      "For the following article, generate a structured narrative summary ",
-      "as JSON with exactly 4 keys: ",
-      "\"problematique\" (the research question, 1-2 sentences), ",
-      "\"pertinence\" (the importance and context, 1-2 sentences), ",
-      "\"resultat\" (the main findings, 1-2 sentences), ",
-      "\"question_ouverte\" (an open question to extend the reflection, 1 sentence). ",
-      "Reply ONLY with valid JSON, no additional text."
-    )
-  }
-
-  user_content <- glue_safe(
-    "Titre : {title_val}\n",
-    "R\u00e9sum\u00e9 : {abstract_val}\n",
-    "Mots-cl\u00e9s : {keywords_val}"
-  )
-
-  # ── Call Anthropic API ─────────────────────────────────────────────────────
-  result <- tryCatch({
-
-    body_list <- list(
-      model      = "claude-sonnet-4-20250514",
-      max_tokens = 400L,
-      system     = system_prompt,
-      messages   = list(
-        list(role = "user", content = as.character(user_content))
-      )
-    )
-
-    resp <- httr2::request("https://api.anthropic.com/v1/messages") |>
-      httr2::req_headers(
-        `x-api-key`         = api_key,
-        `anthropic-version`  = "2023-06-01",
-        `content-type`       = "application/json"
-      ) |>
-      httr2::req_body_json(body_list) |>
-      httr2::req_timeout(60) |>
-      httr2::req_error(is_error = function(resp) FALSE) |>
-      httr2::req_perform()
-
-    status <- httr2::resp_status(resp)
-    if (status != 200L) {
-      pg_msg("warn",
-             glue("API Anthropic : statut HTTP {status}."),
-             glue("Anthropic API: HTTP status {status}."))
-      return(na_result)
-    }
-
-    resp_body <- httr2::resp_body_json(resp)
-
-    # Extract text content from the response
-    raw_text <- resp_body$content[[1L]]$text
-
-    # Parse JSON from the response
-    parsed <- jsonlite::fromJSON(raw_text, simplifyVector = TRUE)
-
-    expected_keys <- c("problematique", "pertinence", "resultat",
-                       "question_ouverte")
-    missing_keys  <- setdiff(expected_keys, names(parsed))
-    if (length(missing_keys) > 0L) {
-      pg_msg("warn",
-             paste0("Cl\u00e9s JSON manquantes : ",
-                    paste(missing_keys, collapse = ", ")),
-             paste0("Missing JSON keys: ",
-                    paste(missing_keys, collapse = ", ")))
-    }
-
-    tibble(
-      problematique    = as.character(parsed$problematique    %||% NA_character_),
-      pertinence       = as.character(parsed$pertinence       %||% NA_character_),
-      resultat         = as.character(parsed$resultat         %||% NA_character_),
-      question_ouverte = as.character(parsed$question_ouverte %||% NA_character_)
-    )
-
-  }, error = function(e) {
-    pg_msg("warn",
-           glue("Erreur API narrative : {conditionMessage(e)}"),
-           glue("Narrative API error: {conditionMessage(e)}"))
-    na_result
-  })
-
-  pg_msg("success",
-         glue("Narration g\u00e9n\u00e9r\u00e9e pour : {pg_truncate(title_val, 50L)}"),
-         glue("Narrative generated for: {pg_truncate(title_val, 50L)}"))
-
-  result
-}
-
-
-# ── 4. HTML Card for One Article ─────────────────────────────────────────────
+# ── 3. HTML Card for One Article ─────────────────────────────────────────────
 
 #' HTML Card for One Article with Narrative Summary
 #'
 #' Generates an HTML card for a single article that includes bibliographic
 #' metadata (title, authors, journal, DOI) and the four narrative sections
-#' produced by [pg_narrative_article()].
+#' produced by [pg_narrative_article()]. All text is HTML-escaped, so titles
+#' or abstracts containing `&`, `<` or `>` cannot break the page.
 #'
-#' @param article_row A one-row data frame with article metadata. Expected
-#'   fields: `title`, `author`, `journal`, `year`, `doi`.
+#' @param article_row A one-row data frame with article metadata: `title`,
+#'   `authors` (list-column, canonical schema) or `author`,
+#'   `journal_or_venue` (canonical) or `journal`, `year`, `doi`.
 #' @param narrative A one-row [tibble::tibble()] as returned by
 #'   [pg_narrative_article()], with columns `problematique`, `pertinence`,
-#'   `resultat`, `question_ouverte`.
+#'   `resultat`, `question_ouverte`. If `NULL` (default), the
+#'   `narrative_*` columns added by [pg_run_all_narratives()] are used when
+#'   present; otherwise the narrative is extracted from `article_row`.
 #' @param theme_color Character. Hex colour for the left border and header
 #'   badge (default `"#1B4F72"`).
 #' @param lang Character. Display language: `"fr"` (default) or `"en"`.
@@ -650,16 +499,17 @@ pg_narrative_article <- function(article_row,
 #'   Quarto documents via [htmltools::HTML()].
 #'
 #' @examples
-#' \dontrun{
+#' bib       <- pg_read_bib(pg_example("duflo_articles.bib")) |> pg_classify()
 #' article   <- bib[1, ]
-#' narrative <- pg_narrative_article(article, api_key = Sys.getenv("ANTHROPIC_API_KEY"))
+#' narrative <- pg_narrative_article(article)
 #' html_card <- pg_card_article(article, narrative)
+#' \dontrun{
 #' htmltools::browsable(htmltools::HTML(html_card))
 #' }
 #'
 #' @export
 pg_card_article <- function(article_row,
-                            narrative,
+                            narrative   = NULL,
                             theme_color = "#1B4F72",
                             lang        = "fr") {
 
@@ -672,18 +522,15 @@ pg_card_article <- function(article_row,
   }
 
   # ── Extract metadata safely ─────────────────────────────────────────────────
-  safe_field <- function(row, field, fallback = "") {
-    tryCatch({
-      val <- as.character(row[[field]])
-      if (is.na(val) || nchar(str_trim(val)) == 0L) fallback else val
-    }, error = function(e) fallback)
-  }
-
-  title_val   <- safe_field(article_row, "title",   "Sans titre | Untitled")
-  author_val  <- safe_field(article_row, "author",  "Auteur inconnu | Unknown author")
-  journal_val <- safe_field(article_row, "journal", "Revue non renseign\u00e9e | N/A")
-  year_val    <- safe_field(article_row, "year",    "")
-  doi_val     <- safe_field(article_row, "doi",     "")
+  title_raw   <- pg_field(article_row, "title", "Sans titre | Untitled")
+  title_val   <- pg_esc(title_raw)
+  author_val  <- pg_esc(pg_field(article_row, c("authors", "author"),
+                                 "Auteur inconnu | Unknown author",
+                                 collapse = "; "))
+  journal_val <- pg_esc(pg_field(article_row, c("journal_or_venue", "journal"),
+                                 "Revue non renseign\u00e9e | N/A"))
+  year_val    <- pg_esc(pg_field(article_row, "year", ""))
+  doi_val     <- pg_field(article_row, "doi", "")
 
   # ── Labels ──────────────────────────────────────────────────────────────────
   if (lang == "fr") {
@@ -713,12 +560,23 @@ pg_card_article <- function(article_row,
   }
 
   # ── Narrative values ────────────────────────────────────────────────────────
+  if (is.null(narrative)) {
+    narr_cols <- paste0("narrative_", c("problematique", "pertinence",
+                                        "resultat", "question_ouverte"))
+    narrative <- if (all(narr_cols %in% names(article_row))) {
+      tibble(
+        problematique    = article_row[["narrative_problematique"]][1L],
+        pertinence       = article_row[["narrative_pertinence"]][1L],
+        resultat         = article_row[["narrative_resultat"]][1L],
+        question_ouverte = article_row[["narrative_question_ouverte"]][1L]
+      )
+    } else {
+      pg_narrative_article(article_row, lang = lang)
+    }
+  }
   na_text <- labels$na_text
   safe_narr <- function(field) {
-    tryCatch({
-      val <- as.character(narrative[[field]])
-      if (is.na(val) || nchar(str_trim(val)) == 0L) na_text else val
-    }, error = function(e) na_text)
+    pg_esc(pg_field(narrative, field, na_text))
   }
 
   problematique_val  <- safe_narr("problematique")
@@ -730,11 +588,11 @@ pg_card_article <- function(article_row,
   doi_lbl <- labels$doi_lbl
 
   doi_html <- if (nchar(doi_val) > 0L) {
-    doi_url <- if (str_detect(doi_val, "^https?://")) {
+    doi_url <- pg_esc(if (str_detect(doi_val, "^https?://")) {
       doi_val
     } else {
       paste0("https://doi.org/", doi_val)
-    }
+    })
     glue_safe(
       '<a href="{doi_url}" target="_blank" ',
       'style="color:{theme_color};text-decoration:none;font-weight:600;">',
@@ -815,8 +673,8 @@ pg_card_article <- function(article_row,
   })
 
   pg_msg("success",
-         glue("Carte HTML g\u00e9n\u00e9r\u00e9e pour : {pg_truncate(title_val, 40L)}"),
-         glue("HTML card generated for: {pg_truncate(title_val, 40L)}"))
+         glue("Carte HTML g\u00e9n\u00e9r\u00e9e pour : {pg_truncate(title_raw, 40L)}"),
+         glue("HTML card generated for: {pg_truncate(title_raw, 40L)}"))
 
   as.character(card_html)
 }

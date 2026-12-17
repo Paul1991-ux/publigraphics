@@ -28,7 +28,7 @@ Examples of unacceptable behaviour:
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behaviour may be
-reported to the project maintainer at **paulwambo2@gmail.com**. All complaints
+reported to the project maintainer at **paulwambo02@gmail.com**. All complaints
 will be reviewed and investigated promptly and fairly.
 
 ## Attribution
