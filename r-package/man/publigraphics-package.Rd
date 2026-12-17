@@ -6,7 +6,7 @@
 \alias{publigraphics-package}
 \title{publigraphics: Visual and Narrative Profiling of Researchers' Scientific Output}
 \description{
-Generates visually impactful, multi-format notebooks (PDF and HTML) summarising the complete scientific trajectory of a researcher in the social sciences. Accepts BibTeX/RIS input files (Zotero, Mendeley exports) and an optional CSV file for non-bibliographic outputs (seminars, funded projects, supervised theses, awards). Produces thematic word clouds with TF-IDF weighting and LDA topic modelling, geographic maps of seminar interventions, co-authorship networks, Gantt charts of funded projects, and AI-generated narrative summaries via the Anthropic Claude API. Designed for individual researchers who wish to document, visualise, and communicate their academic output through a single reproducible command. The MCP companion server 'publigraphics-mcp' (distributed separately via npm) enables conversational generation of notebooks through Claude Desktop.
+Generates visually impactful, multi-format notebooks (PDF and HTML) summarising the complete scientific trajectory of a researcher in the social sciences, and illustrated graphics that popularise research findings for social media. Accepts BibTeX/RIS input files (Zotero, Mendeley exports) and an optional CSV file for non-bibliographic outputs (seminars, funded projects, supervised theses, awards). Produces thematic word clouds with TF-IDF weighting and LDA topic modelling, geographic maps of seminar interventions, co-authorship networks, Gantt charts of funded projects, a multi-dimensional Scientific Influence Index, and extractive narrative summaries that quote each abstract verbatim. All text is computed locally within R: no external artificial intelligence service or API key is required.
 }
 \seealso{
 Useful links:
@@ -18,7 +18,12 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Paul Wambo \email{paulwambo2@gmail.com} (\href{https://orcid.org/0009-0005-6062-9227}{ORCID})
+\strong{Maintainer}: Paul Wambo \email{paulwambo02@gmail.com} (\href{https://orcid.org/0009-0005-6062-9227}{ORCID})
+
+Authors:
+\itemize{
+  \item Paul Wambo \email{paulwambo02@gmail.com} (\href{https://orcid.org/0009-0005-6062-9227}{ORCID})
+}
 
 }
 \keyword{internal}

@@ -24,6 +24,7 @@ reference:
       - pg_read_bib
       - pg_read_extra
       - pg_merge_inputs
+      - pg_example
 
   - title: Classification
     desc: Classify productions into 12 academic types and summarise results.
@@ -67,11 +68,23 @@ reference:
       - pg_curve_timeline
       - pg_stats_banner
 
-  - title: AI Narratives
-    desc: Generate section narratives using the Claude API.
+  - title: Scientific Influence Index
+    desc: Multi-dimensional scoring of a researcher's influence.
     contents:
+      - pg_compute_sii
+      - starts_with("pg_score_")
+      - pg_sii_radar
+      - pg_sii_evolution
+      - pg_sii_card
+
+  - title: Narratives
+    desc: >
+      Offline extractive narratives. Every sentence is quoted verbatim from
+      the abstract; no external AI service or API key is used.
+    contents:
+      - pg_narrative_article
+      - pg_narrative_seminar
       - pg_run_all_narratives
-      - pg_check_api_key
 
   - title: Notebook Generation
     desc: Build the full portfolio notebook with cover page.

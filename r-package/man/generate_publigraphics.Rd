@@ -13,14 +13,14 @@ generate_publigraphics(
   orcid = NULL,
   linkedin = NULL,
   website = NULL,
-  api_key_claude = Sys.getenv("ANTHROPIC_API_KEY"),
   theme_color = "#1B4F72",
   output_formats = c("pdf", "html"),
   output_dir = file.path(getwd(), "publigraphics_output"),
   language = "fr",
   use_cache = TRUE,
   open_after = TRUE,
-  n_narrative_max = 20L
+  n_narrative_max = 20L,
+  ...
 )
 }
 \arguments{
@@ -48,10 +48,6 @@ Default \code{""}.}
 \item{website}{Character(1) or \code{NULL}. Personal website URL (also used to
 generate a QR code on the cover). Default \code{NULL}.}
 
-\item{api_key_claude}{Character(1). Anthropic API key for narrative generation.
-Defaults to \code{Sys.getenv("ANTHROPIC_API_KEY")}. When empty or invalid,
-narrative summaries are silently skipped.}
-
 \item{theme_color}{Character(1). Hex colour code for the visual theme
 (default \code{"#1B4F72"}). Must be a valid \verb{#RRGGBB} or \verb{#RGB} string.}
 
@@ -65,14 +61,18 @@ Default \code{file.path(getwd(), "publigraphics_output")}.}
 \item{language}{Character(1). Language for bilingual labels and narrative
 prompts: \code{"fr"} (default) or \code{"en"}.}
 
-\item{use_cache}{Logical(1). If \code{TRUE} (default), geocoding results and
-API responses are cached to avoid redundant calls on re-runs.}
+\item{use_cache}{Logical(1). If \code{TRUE} (default), geocoding results are
+stored in \code{output_dir/.pg_geocode_cache.rds} and reused on re-runs, so a
+second run needs no network access for already geocoded places.}
 
 \item{open_after}{Logical(1). If \code{TRUE} (default), the HTML output is
 opened in the default browser after generation.}
 
-\item{n_narrative_max}{Integer(1). Maximum number of items to generate
-narrative summaries for (default \code{20L}). Limits API usage.}
+\item{n_narrative_max}{Integer(1). Maximum number of items that receive an
+offline narrative summary (default \code{20L}).}
+
+\item{...}{Ignored. The former \code{api_key_claude} argument is accepted with a
+warning for backward compatibility: publigraphics no longer calls any API.}
 }
 \value{
 Invisible named list with elements:
@@ -85,8 +85,8 @@ Invisible named list with elements:
 }
 \description{
 End-to-end pipeline that reads bibliographic and supplementary data, classifies
-research outputs, computes summary statistics, generates AI narrative summaries
-(when an Anthropic API key is available), produces all visualisations, builds an
+research outputs, computes summary statistics, extracts narrative summaries
+offline (no API, see \code{\link[=pg_run_all_narratives]{pg_run_all_narratives()}}), produces all visualisations, builds an
 HTML cover page, renders an R Markdown template to HTML, and optionally converts
 to PDF via \code{\link[pagedown:chrome_print]{pagedown::chrome_print()}}. The final output files are named with
 the author name and current date, and can be opened automatically in a browser.
@@ -100,8 +100,8 @@ language code.
 \item \strong{Parse data}: \code{\link[=pg_read_bib]{pg_read_bib()}}, optionally \code{\link[=pg_read_extra]{pg_read_extra()}}, then
 \code{\link[=pg_merge_inputs]{pg_merge_inputs()}} and \code{\link[=pg_classify]{pg_classify()}}.
 \item \strong{Compute stats}: \code{\link[=pg_stats_banner]{pg_stats_banner()}} for the cover page and summary.
-\item \strong{Narrative summaries} (if API key valid): \code{\link[=pg_run_all_narratives]{pg_run_all_narratives()}}
-generates structured AI summaries for up to \code{n_narrative_max} items.
+\item \strong{Narrative summaries} (offline): \code{\link[=pg_run_all_narratives]{pg_run_all_narratives()}} extracts
+four-part summaries from the abstracts of up to \code{n_narrative_max} items.
 \item \strong{Visualisations}: all \verb{pg_wordcloud_*}, \verb{pg_timeline_*},
 \verb{pg_network_*}, \verb{pg_map_*}, \verb{pg_gallery_*}, \verb{pg_gantt_*},
 \verb{pg_infographic_*}, and \verb{pg_media_*} functions are called. Each plot is
@@ -115,7 +115,7 @@ all params.
 to PDF.
 \item \strong{Rename}: output files are renamed to
 \verb{publigraphics_<AuthorName>_<YYYYMMDD>.<ext>}.
-\item \strong{Summary}: a \link[cli:cli]{cli::cli} summary is printed with file paths and counts.
+\item \strong{Summary}: a \link[cli:cli]{cli} summary is printed with file paths and counts.
 \item \strong{Open}: if \code{open_after = TRUE}, the HTML file is opened in the
 browser via \code{\link[utils:browseURL]{utils::browseURL()}}.
 }

@@ -14,7 +14,8 @@ least the columns \code{type_classified} and \code{year}.}
 border (default \code{"#1B4F72"}).}
 }
 \value{
-A \code{ggplot} object with \code{coord_polar()}.
+A \code{ggplot} object (radar with straight edges, drawn in Cartesian
+coordinates with \code{coord_equal()}).
 }
 \description{
 Builds a polar (radar) chart showing the distribution of research

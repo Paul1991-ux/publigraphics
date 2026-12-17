@@ -9,8 +9,8 @@
 #' Generate a Complete PubliGraphics Notebook
 #'
 #' End-to-end pipeline that reads bibliographic and supplementary data, classifies
-#' research outputs, computes summary statistics, generates AI narrative summaries
-#' (when an Anthropic API key is available), produces all visualisations, builds an
+#' research outputs, computes summary statistics, extracts narrative summaries
+#' offline (no API, see [pg_run_all_narratives()]), produces all visualisations, builds an
 #' HTML cover page, renders an R Markdown template to HTML, and optionally converts
 #' to PDF via [pagedown::chrome_print()]. The final output files are named with
 #' the author name and current date, and can be opened automatically in a browser.
@@ -31,9 +31,6 @@
 #' @param linkedin Character(1) or `NULL`. LinkedIn profile URL. Default `NULL`.
 #' @param website Character(1) or `NULL`. Personal website URL (also used to
 #'   generate a QR code on the cover). Default `NULL`.
-#' @param api_key_claude Character(1). Anthropic API key for narrative generation.
-#'   Defaults to `Sys.getenv("ANTHROPIC_API_KEY")`. When empty or invalid,
-#'   narrative summaries are silently skipped.
 #' @param theme_color Character(1). Hex colour code for the visual theme
 #'   (default `"#1B4F72"`). Must be a valid `#RRGGBB` or `#RGB` string.
 #' @param output_formats Character vector. One or both of `"pdf"` and `"html"`.
@@ -43,12 +40,15 @@
 #'   Default `file.path(getwd(), "publigraphics_output")`.
 #' @param language Character(1). Language for bilingual labels and narrative
 #'   prompts: `"fr"` (default) or `"en"`.
-#' @param use_cache Logical(1). If `TRUE` (default), geocoding results and
-#'   API responses are cached to avoid redundant calls on re-runs.
+#' @param use_cache Logical(1). If `TRUE` (default), geocoding results are
+#'   stored in `output_dir/.pg_geocode_cache.rds` and reused on re-runs, so a
+#'   second run needs no network access for already geocoded places.
 #' @param open_after Logical(1). If `TRUE` (default), the HTML output is
 #'   opened in the default browser after generation.
-#' @param n_narrative_max Integer(1). Maximum number of items to generate
-#'   narrative summaries for (default `20L`). Limits API usage.
+#' @param n_narrative_max Integer(1). Maximum number of items that receive an
+#'   offline narrative summary (default `20L`).
+#' @param ... Ignored. The former `api_key_claude` argument is accepted with a
+#'   warning for backward compatibility: publigraphics no longer calls any API.
 #'
 #' @return Invisible named list with elements:
 #'   \describe{
@@ -67,8 +67,8 @@
 #' 3. **Parse data**: [pg_read_bib()], optionally [pg_read_extra()], then
 #'    [pg_merge_inputs()] and [pg_classify()].
 #' 4. **Compute stats**: [pg_stats_banner()] for the cover page and summary.
-#' 5. **Narrative summaries** (if API key valid): [pg_run_all_narratives()]
-#'    generates structured AI summaries for up to `n_narrative_max` items.
+#' 5. **Narrative summaries** (offline): [pg_run_all_narratives()] extracts
+#'    four-part summaries from the abstracts of up to `n_narrative_max` items.
 #' 6. **Visualisations**: all `pg_wordcloud_*`, `pg_timeline_*`,
 #'    `pg_network_*`, `pg_map_*`, `pg_gallery_*`, `pg_gantt_*`,
 #'    `pg_infographic_*`, and `pg_media_*` functions are called. Each plot is
@@ -111,7 +111,6 @@ generate_publigraphics <- function(author_name,
                                    orcid            = NULL,
                                    linkedin         = NULL,
                                    website          = NULL,
-                                   api_key_claude   = Sys.getenv("ANTHROPIC_API_KEY"),
                                    theme_color      = "#1B4F72",
                                    output_formats   = c("pdf", "html"),
                                    output_dir       = file.path(getwd(),
@@ -119,9 +118,11 @@ generate_publigraphics <- function(author_name,
                                    language         = "fr",
                                    use_cache        = TRUE,
                                    open_after       = TRUE,
-                                   n_narrative_max  = 20L) {
+                                   n_narrative_max  = 20L,
+                                   ...) {
 
   start_time <- proc.time()
+  pg_warn_removed_api_args(list(...), "generate_publigraphics")
 
   tryCatch({
 
@@ -215,6 +216,14 @@ generate_publigraphics <- function(author_name,
     viz_dir <- fs::path(output_dir, "viz")
     fs::dir_create(viz_dir)
 
+    # Persistent geocoding cache, restored on exit
+    if (isTRUE(use_cache)) {
+      old_cache <- pg_set_geocode_cache(
+        as.character(fs::path(output_dir, ".pg_geocode_cache.rds"))
+      )
+      on.exit(pg_set_geocode_cache(old_cache), add = TRUE)
+    }
+
     pg_msg("success",
            glue::glue("Repertoire de sortie cree : {output_dir}"),
            glue::glue("Output directory created: {output_dir}"))
@@ -280,41 +289,27 @@ generate_publigraphics <- function(author_name,
     # =========================================================================
     # STEP 5: AI Narrative summaries (optional)
     # =========================================================================
-    cli::cli_h2("Narrations IA | AI Narratives")
-
-    has_api_key <- !is.null(api_key_claude) &&
-      nchar(stringr::str_trim(api_key_claude)) > 10L
+    cli::cli_h2("Narrations | Narratives")
 
     narratives <- NULL
-    if (has_api_key && n_narrative_max > 0L) {
-      pg_msg("info",
-             glue::glue("Generation des narrations IA (max {n_narrative_max})..."),
-             glue::glue("Generating AI narratives (max {n_narrative_max})..."))
-
+    if (n_narrative_max > 0L) {
       narratives <- tryCatch(
         pg_run_all_narratives(
           data      = classified_data,
-          api_key   = api_key_claude,
           lang      = language,
           max_items = n_narrative_max
         ),
         error = function(e) {
           pg_msg("warn",
-                 glue::glue("Narrations IA echouees : {conditionMessage(e)}"),
-                 glue::glue("AI narratives failed: {conditionMessage(e)}"))
+                 glue::glue("Narrations echouees : {conditionMessage(e)}"),
+                 glue::glue("Narratives failed: {conditionMessage(e)}"))
           NULL
         }
       )
-
-      if (!is.null(narratives)) {
-        pg_msg("success",
-               "Narrations IA generees avec succes.",
-               "AI narratives generated successfully.")
-      }
     } else {
       pg_msg("info",
-             "Pas de cle API valide ou n_narrative_max = 0 ; narrations ignorees.",
-             "No valid API key or n_narrative_max = 0; narratives skipped.")
+             "n_narrative_max = 0 ; narrations ignorees.",
+             "n_narrative_max = 0; narratives skipped.")
     }
 
     # =========================================================================
@@ -402,7 +397,7 @@ generate_publigraphics <- function(author_name,
       theme_color    = theme_color,
       language       = language,
       cover_html     = cover_html,
-      data           = classified_data,
+      data           = if (!is.null(narratives)) narratives else classified_data,
       summary_table  = summary_tbl,
       narratives     = narratives,
       viz_dir        = as.character(viz_dir),
@@ -531,7 +526,7 @@ generate_publigraphics <- function(author_name,
       "i" = glue::glue("Productions | Productions: {nrow(classified_data)}"),
       "i" = glue::glue("Types: {nrow(summary_tbl)}"),
       "i" = glue::glue("Visualisations: {length(viz_paths)}"),
-      "i" = glue::glue("Narrations IA | AI Narratives: {if (is.null(narratives)) 0L else nrow(narratives)}"),
+      "i" = glue::glue("Narrations | Narratives: {if (is.null(narratives)) 0L else sum(!is.na(narratives$narrative_method))}"),
       "v" = if (!is.null(final_html)) {
         glue::glue("HTML: {final_html}")
       } else {

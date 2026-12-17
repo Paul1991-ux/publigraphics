@@ -3,7 +3,7 @@
 ## Identite projet & auteur
 - **Projet :** PubliGraphics for Social Researchers
 - **Auteur :** Paul Wambo
-- **Email :** paulwambo2@gmail.com
+- **Email :** paulwambo02@gmail.com
 - **GitHub :** Paul1991-ux | https://github.com/Paul1991-ux/publigraphics
 - **ORCID :** https://orcid.org/0009-0005-6062-9227
 - **Affiliation :** Universite de Dschang
@@ -116,7 +116,7 @@ git push origin main  # TOUJOURS demander confirmation avant
 Les valeurs suivantes remplacent les placeholders `[AUTHOR_*]` :
 - `[AUTHOR_FIRSTNAME]` → Paul
 - `[AUTHOR_LASTNAME]` → Wambo
-- `[AUTHOR_EMAIL]` → paulwambo2@gmail.com
+- `[AUTHOR_EMAIL]` → paulwambo02@gmail.com
 - `[AUTHOR_ORCID]` → 0009-0005-6062-9227
 - `[AUTHOR_AFFILIATION]` → Universite de Dschang
 - `[GITHUB_USERNAME]` → Paul1991-ux

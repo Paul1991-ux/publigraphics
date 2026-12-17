@@ -17,7 +17,7 @@ the central node.}
 palette generation (default \code{"#1B4F72"}).}
 }
 \value{
-A \code{ggplot} object (from \link[ggraph:ggraph]{ggraph::ggraph}).
+A \code{ggplot} object (from \link[ggraph:ggraph]{ggraph}).
 }
 \description{
 Builds a bipartite keyword network centred on the researcher, with

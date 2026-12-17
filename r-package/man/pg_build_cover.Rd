@@ -63,7 +63,7 @@ Google Fonts inline CSS.
 The cover uses a \strong{CSS Grid} two-column layout:
 \itemize{
 \item \strong{Left band (25 \%)}: a vertical gradient from \code{theme_color} to a darker
-shade (computed via \code{\link[colorspace:lighten]{colorspace::darken()}}).
+shade (computed via \code{\link[colorspace:darken]{colorspace::darken()}}).
 \item \strong{Right area (75 \%)}: contains the author photo (clipped to a circle
 with a 4 px white border), name, affiliation, social-link icons, the
 stats grid (3 columns x 2 rows), an optional QR code, and a footer.

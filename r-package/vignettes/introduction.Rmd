@@ -26,10 +26,11 @@ exports (BibTeX, RIS, or CSV from Zotero, Mendeley, etc.) and an optional
 supplementary CSV for non-bibliographic outputs, the package produces:
 thematic word clouds with TF-IDF weighting, co-authorship networks,
 publication timelines, geographic maps of seminar interventions, Gantt
-charts of funded projects, and AI-generated narrative summaries via the
-Anthropic Claude API.
+charts of funded projects, a Scientific Influence Index, and extractive
+narrative summaries. Everything runs inside R: no external AI service and
+no API key are required.
 
-**Bilingual support**: all labels, messages, and AI narratives can be
+**Bilingual support**: all labels, messages, and narrative headings can be
 produced in French or English by setting the `lang` (or `language`)
 parameter. The default is French (`"fr"`).
 
@@ -39,7 +40,7 @@ You can install the development version of publigraphics from GitHub:
 
 ```{r install}
 # install.packages("remotes")
-remotes::install_github("Paul1991-ux/publigraphics")
+remotes::install_github("Paul1991-ux/publigraphics", subdir = "r-package")
 ```
 
 ## Quick start
@@ -63,13 +64,10 @@ Use `pg_read_bib()` to import BibTeX (or CSV/XLSX) bibliography files, and
 `pg_read_extra()` for the supplementary CSV:
 
 ```{r read-data}
-# Locate the bundled demo files
-bib_articles <- system.file("extdata", "duflo_articles.bib",
-                            package = "publigraphics")
-bib_books    <- system.file("extdata", "duflo_books.bib",
-                            package = "publigraphics")
-extra_csv    <- system.file("extdata", "duflo_extra.csv",
-                            package = "publigraphics")
+# Locate the bundled demo files (pg_example() with no argument lists them)
+bib_articles <- pg_example("duflo_articles.bib")
+bib_books    <- pg_example("duflo_books.bib")
+extra_csv    <- pg_example("duflo_extra.csv")
 
 # Read bibliographic data
 articles <- pg_read_bib(bib_articles)
@@ -153,7 +151,7 @@ use `pg_theme()` and `pg_palette()` to customise the appearance globally
 ## Generating the full notebook
 
 The main entry point is `generate_publigraphics()`, which orchestrates the
-entire pipeline: data import, classification, statistics, AI narrative
+entire pipeline: data import, classification, statistics, offline narrative
 summaries, all visualisations, cover page, R Markdown rendering, and
 optional PDF conversion.
 
@@ -186,7 +184,7 @@ the wall-clock duration of the pipeline.
 | `photo` | Path to a JPEG/PNG photo for the cover | `NULL` |
 | `affiliation` | Institutional affiliation | `""` |
 | `orcid` | ORCID identifier | `NULL` |
-| `api_key_claude` | Anthropic API key for AI narratives | `Sys.getenv("ANTHROPIC_API_KEY")` |
+| `n_narrative_max` | Maximum number of narrative summaries | `20L` |
 | `theme_color` | Hex colour code for the visual theme | `"#1B4F72"` |
 | `language` | `"fr"` or `"en"` | `"fr"` |
 | `output_formats` | `"html"`, `"pdf"`, or both | `c("pdf", "html")` |
@@ -199,7 +197,7 @@ publigraphics is bilingual throughout. Set `language = "fr"` for French or
 - all CLI progress messages (displayed in both languages by default),
 - the summary table labels (`label_fr` / `label_en`),
 - the cover page labels and footer,
-- AI narrative prompts when using the Anthropic API.
+- the narrative headings and the cue words used to select sentences.
 
 ```{r language-example}
 # French notebook (default)
@@ -220,8 +218,8 @@ generate_publigraphics(
 ## What's next?
 
 - **Custom themes and palettes**: see `vignette("advanced_customization")`
-- **AI narratives**: set your Anthropic API key to unlock structured
-  narrative summaries for each production
+- **Narratives**: `pg_run_all_narratives()` extracts a problem, key result,
+  relevance and open question from each abstract, quoted verbatim
 - **Cover page**: customise the researcher photo, ORCID, LinkedIn link, and
   QR code
 - **Package website**: <https://Paul1991-ux.github.io/publigraphics>

@@ -229,3 +229,12 @@ test_that("pg_sii_evolution returns a ggplot", {
 
   expect_s3_class(p, "gg")
 })
+
+test_that("pg_score_articles handles the canonical authors list-column", {
+  scored <- pg_score_articles(fixture_classified, focal_author = "Duflo, Esther")
+  arts <- scored[scored$type_classified == "article", ]
+  expect_false(any(is.na(arts$author_position_score)))
+  expect_true(all(arts$n_authors == 2L))
+  # Duflo is first author of one article, last author of the other
+  expect_setequal(arts$author_position_score, c(100, 90))
+})

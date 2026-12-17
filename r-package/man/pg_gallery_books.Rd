@@ -21,7 +21,7 @@ Returns an empty \code{ggplot() + theme_void()} when no books are found.
 \description{
 Fetches book cover images from the Open Library Covers API using ISBNs found
 in the data. When a cover cannot be retrieved (HTTP error or missing ISBN), a
-placeholder is generated with \link[ggplot2:ggplot2-package]{ggplot2::ggplot2}. The individual panels are assembled
+placeholder is generated with \link[ggplot2:ggplot2]{ggplot2}. The individual panels are assembled
 into a grid via \code{\link[patchwork:wrap_plots]{patchwork::wrap_plots()}}.
 }
 \examples{

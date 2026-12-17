@@ -19,7 +19,7 @@ appears in the \code{authors} field (e.g., \code{"Dupont, Jean"}).}
 (default \code{"#1B4F72"}).}
 }
 \value{
-A \code{ggplot} object (from \link[ggraph:ggraph]{ggraph::ggraph}).
+A \code{ggplot} object (from \link[ggraph:ggraph]{ggraph}).
 }
 \description{
 Builds an interactive-style co-authorship network centred on a focal author.

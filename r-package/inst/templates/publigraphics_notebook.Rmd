@@ -162,33 +162,76 @@ if (!is.null(data)) {
       articles <- articles[order(-articles$year), ]
     }
     top5 <- head(articles, 5)
+
+    # First non-empty value among `fields`; list-columns are collapsed.
+    field <- function(row, fields, collapse = ", ") {
+      for (f in fields) {
+        if (!f %in% names(row)) next
+        v <- row[[f]]
+        if (is.list(v)) v <- unlist(v)
+        v <- v[!is.na(v) & nzchar(trimws(as.character(v)))]
+        if (length(v) > 0) return(paste(as.character(v), collapse = collapse))
+      }
+      ""
+    }
+    esc <- function(x) htmltools::htmlEscape(as.character(x))
+
+    narr_labels <- if (identical(params$language, "fr")) {
+      c(narrative_problematique = "Problématique",
+        narrative_resultat      = "Résultat clé",
+        narrative_pertinence    = "Pertinence",
+        narrative_question_ouverte = "Question ouverte")
+    } else {
+      c(narrative_problematique = "Problem",
+        narrative_resultat      = "Key result",
+        narrative_pertinence    = "Relevance",
+        narrative_question_ouverte = "Open question")
+    }
+
     for (i in seq_len(nrow(top5))) {
       row <- top5[i, ]
       year_badge <- sprintf(
         '<span class="pg-badge" style="background-color: %s; color: #fff;">%s</span>',
-        color, row$year
+        color, esc(field(row, "year"))
       )
       cited_badge <- ""
       if ("cited_by" %in% names(row) && !is.na(row$cited_by) && row$cited_by > 0) {
         cited_badge <- sprintf(
           '<span class="pg-badge-outline">%s citations</span>',
-          row$cited_by
+          esc(row$cited_by)
         )
       }
-      journal_text <- if ("journal" %in% names(row) && !is.na(row$journal) &&
-                          nchar(as.character(row$journal)) > 0) {
-        sprintf('<em>%s</em>', row$journal)
-      } else {
-        ""
+      journal <- field(row, c("journal_or_venue", "journal"))
+      journal_text <- if (nzchar(journal)) sprintf("<em>%s</em>", esc(journal)) else ""
+
+      narr_html <- ""
+      present <- vapply(names(narr_labels), function(f) nzchar(field(row, f)), logical(1))
+      if (any(present)) {
+        items <- vapply(names(narr_labels)[present], function(f) {
+          sprintf('<div class="pg-narrative-item"><strong>%s</strong>%s</div>',
+                  narr_labels[[f]], esc(field(row, f)))
+        }, character(1))
+        narr_html <- sprintf('<div class="pg-narrative-grid">%s</div>',
+                             paste(items, collapse = ""))
       }
+
       cat(sprintf(
         '<div class="pg-article-card" style="border-left-color: %s;">
            <h4>%s %s %s</h4>
            <p>%s</p>
            <p>%s</p>
+           %s
          </div>\n',
-        color, row$title, year_badge, cited_badge, row$authors, journal_text
+        color, esc(field(row, c("title", "title_raw"))), year_badge, cited_badge,
+        esc(field(row, c("authors", "author"), collapse = "; ")), journal_text,
+        narr_html
       ))
+    }
+    if (any(grepl("^narrative_", names(top5)))) {
+      cat(sprintf('<p class="pg-caption"><small>%s</small></p>\n', h(
+        "Les phrases ci-dessus sont extraites telles quelles du résumé de chaque article (extraction automatique, sans IA externe).",
+        "The sentences above are quoted verbatim from each article's abstract (automatic extraction, no external AI)."
+      )))
     }
   }
 }
